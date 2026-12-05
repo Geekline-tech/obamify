@@ -13,3 +13,8 @@ target_wasm
 .lycheecache
 
 .vscode/*
+
+# cloudflare deploy
+deploy/node_modules
+deploy/.wrangler
+.wrangler

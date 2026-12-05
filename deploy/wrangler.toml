@@ -1,0 +1,20 @@
+name = "a2b"
+main = "worker/index.js"
+compatibility_date = "2025-06-01"
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# 可选：分享链接存储。先执行
+#   npx wrangler kv namespace create SHARES
+# 再把返回的 id 填进来并取消注释，/api/share 才会启用。
+# [[kv_namespaces]]
+# binding = "SHARES"
+# id = "<your-kv-namespace-id>"
+
+[observability]
+enabled = true

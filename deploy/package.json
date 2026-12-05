@@ -1,0 +1,16 @@
+{
+  "name": "obamify-deploy",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:pages": "bash scripts/build.sh && wrangler pages deploy ../dist --project-name a2b",
+    "kv:create": "wrangler kv namespace create SHARES"
+  },
+  "devDependencies": {
+    "wrangler": "^4.2.0"
+  }
+}
