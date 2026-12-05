@@ -329,14 +329,55 @@ impl DrawingSolver {
         self.frame_count = frame_count;
     }
 
-    pub fn step(&mut self, swaps: usize) -> Option<Vec<usize>> {
+    pub fn set_target(&mut self, settings: &GenerationSettings) -> bool {
+        let (target, weights) = match settings.get_target() {
+            Ok(v) => v,
+            Err(_) => return false,
+        };
+        let n = self.pixels.len();
+        if weights.len() != n || (target.width() * target.height()) as usize != n {
+            return false;
+        }
+        self.target = target.pixels().map(|p| (p[0], p[1], p[2])).collect();
+        self.weights = weights;
+        let colors_arc = Arc::clone(&self.colors);
+        let colors = match colors_arc.read() {
+            Ok(c) => c,
+            Err(_) => return false,
+        };
+        let prox = self.proximity;
+        let sidelen = self.sidelen;
+        for i in 0..n {
+            let x = (i % sidelen) as u16;
+            let y = (i / sidelen) as u16;
+            let mut p = self.pixels[i];
+            let h = p.calc_drawing_heuristic(
+                (x, y),
+                self.target[i],
+                self.weights[i],
+                &colors,
+                prox,
+            ) + STROKE_REWARD;
+            p.update_heuristic(h);
+            self.pixels[i] = p;
+        }
+        true
+    }
+
+    pub fn step_into(&mut self, swaps: usize, out: &mut Vec<usize>) -> bool {
         let colors_arc = Arc::clone(&self.colors);
         let pd_arc = Arc::clone(&self.pixel_data);
-        let colors = colors_arc.read().ok()?;
-        let pixel_data = pd_arc.read().ok()?;
+        let colors = match colors_arc.read() {
+            Ok(c) => c,
+            Err(_) => return false,
+        };
+        let pixel_data = match pd_arc.read() {
+            Ok(p) => p,
+            Err(_) => return false,
+        };
         let n = self.pixels.len();
         if colors.len() != n || pixel_data.len() != n {
-            return None;
+            return false;
         }
 
         let sidelen = self.sidelen;
@@ -397,14 +438,15 @@ impl DrawingSolver {
 
         self.rng = rng;
         if swaps_made == 0 {
-            return None;
+            return false;
         }
-        Some(
+        out.clear();
+        out.extend(
             self.pixels
                 .iter()
-                .map(|p| p.src_y as usize * sidelen + p.src_x as usize)
-                .collect(),
-        )
+                .map(|p| p.src_y as usize * sidelen + p.src_x as usize),
+        );
+        true
     }
 }
 

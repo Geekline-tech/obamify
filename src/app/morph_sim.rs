@@ -354,6 +354,18 @@ impl Sim {
         }
     }
 
+    pub fn retarget(&mut self, assignments: &[usize], sidelen: u32) {
+        let width = (self.cells.len() as f32).sqrt();
+        let pixelsize = sidelen as f32 / width;
+        for (dst_idx, src_idx) in assignments.iter().enumerate() {
+            let dst_x = (dst_idx % width as usize) as f32;
+            let dst_y = (dst_idx / width as usize) as f32;
+            let c = &mut self.cells[*src_idx];
+            c.dstx = (dst_x + 0.5) * pixelsize;
+            c.dsty = (dst_y + 0.5) * pixelsize;
+        }
+    }
+
     pub(crate) fn prepare_play(&mut self, positions: &mut [SeedPos], reverse: bool) {
         if self.reversed == reverse {
             for (i, cell) in self.cells.iter_mut().enumerate() {

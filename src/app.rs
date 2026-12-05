@@ -157,6 +157,8 @@ pub struct ObamifyApp {
     #[cfg(not(target_arch = "wasm32"))]
     current_drawing_id: Arc<AtomicU32>,
     draw_solver: Option<calculate::drawing_process::DrawingSolver>,
+    draw_buf: Vec<usize>,
+    draw_settings: Option<GenerationSettings>,
     current_filter_mode: wgpu::FilterMode,
 
     reverse: bool,
@@ -794,6 +796,8 @@ impl ObamifyApp {
             #[cfg(not(target_arch = "wasm32"))]
             current_drawing_id: Arc::new(AtomicU32::new(0)),
             draw_solver: None,
+            draw_buf: Vec::new(),
+            draw_settings: None,
             #[cfg(target_arch = "wasm32")]
             worker: None,
             #[cfg(target_arch = "wasm32")]
@@ -1697,7 +1701,8 @@ impl ObamifyApp {
             .unwrap()
             .to_rgb8();
 
-        let settings = GenerationSettings::default(Uuid::new_v4(), "canvas".to_string());
+        let mut settings = GenerationSettings::default(Uuid::new_v4(), "canvas".to_string());
+        settings.proximity_importance = 3;
         let source = UnprocessedPreset {
             name: "canvas".to_string(),
             width: blank.width(),
@@ -1707,6 +1712,7 @@ impl ObamifyApp {
         self.canvas_sim(device, queue, &source);
         self.gui.animate = true;
 
+        self.draw_settings = Some(settings.clone());
         self.draw_solver = calculate::drawing_process::DrawingSolver::new(
             source.clone(),
             settings.clone(),
@@ -1751,13 +1757,28 @@ impl ObamifyApp {
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn step_drawing(&mut self) {
-        const SWAPS_PER_FRAME: usize = 90_000;
+    fn step_drawing(&mut self, dt: f32) {
+        let budget = ((dt * 9_000_000.0) as usize).clamp(150_000, 900_000);
+        let fc = self.frame_count;
+        let sidelen = self.size.0;
+        let mut changed = false;
         if let Some(solver) = self.draw_solver.as_mut() {
-            solver.set_frame_count(self.frame_count);
-            if let Some(assignments) = solver.step(SWAPS_PER_FRAME) {
-                self.inbox.push(ProgressMsg::UpdateAssignments(assignments));
-            }
+            solver.set_frame_count(fc);
+            changed = solver.step_into(budget, &mut self.draw_buf);
+        }
+        if changed {
+            self.sim.retarget(&self.draw_buf, sidelen);
+        }
+    }
+
+    pub fn set_draw_target(&mut self, img: image::RgbImage) {
+        let Some(settings) = self.draw_settings.as_mut() else {
+            return;
+        };
+        settings.set_raw_target(img);
+        let settings = settings.clone();
+        if let Some(solver) = self.draw_solver.as_mut() {
+            solver.set_target(&settings);
         }
     }
 }

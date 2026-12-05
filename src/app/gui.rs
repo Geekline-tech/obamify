@@ -202,7 +202,8 @@ impl App for ObamifyApp {
 
             #[cfg(target_arch = "wasm32")]
             if matches!(self.gui.mode, GuiMode::Draw) {
-                self.step_drawing();
+                let dt = ctx.input(|i| i.stable_dt).clamp(0.001, 0.05);
+                self.step_drawing(dt);
             }
 
             if self.gui.animate {
@@ -280,9 +281,20 @@ impl App for ObamifyApp {
                 |ui| {
                     match self.gui.mode {
                         GuiMode::Draw => {
-                            if ui.button("reset").clicked() {
-                                self.init_canvas(device, &rs.queue);
-                            }
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.button("reset").clicked() {
+                                    self.init_canvas(device, &rs.queue);
+                                }
+                                if ui
+                                    .button("change B image")
+                                    .on_hover_text("pick what your strokes get rearranged into")
+                                    .clicked()
+                                {
+                                    prompt_image("choose target image", self, |_, img, app| {
+                                        app.set_draw_target(img);
+                                    });
+                                }
+                            });
 
                             while let Some(msg) = self.get_latest_msg() {
                                 match msg {
