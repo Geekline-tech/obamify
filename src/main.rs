@@ -18,7 +18,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "obamify",
+        "A -> B",
         native_options,
         Box::new(|cc| Ok(Box::new(obamify::ObamifyApp::new(cc)))),
     )
@@ -108,13 +108,13 @@ pub fn main() {
     use wasm_bindgen::JsCast as _;
     console_error_panic_hook::set_once();
 
-    // If we have a Window, we’re on the page → run the app.
+    // If we have a Window, we’re on the page -> run the app.
     if web_sys::window().is_some() {
         start_app();
         return;
     }
 
-    // Otherwise, if we have a DedicatedWorkerGlobalScope, we’re in a worker → install worker.
+    // Otherwise, if we have a DedicatedWorkerGlobalScope, we’re in a worker -> install worker.
     if web_sys::js_sys::global()
         .dyn_ref::<web_sys::DedicatedWorkerGlobalScope>()
         .is_some()

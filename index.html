@@ -6,29 +6,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 
 <head>
-    <title>obamify</title>
+    <title>A → B</title>
 
-    <meta name="description" content="revolutionary new technology that turns any image into obama">
-    <meta name="keywords" content="image processing, image morphing, optimal transport, meme generator">
+    <meta name="description" content="把任意图片 A 变成任意图片 B：像素置换 + 群体动力学">
+    <meta name="keywords" content="image morphing, pixel rearrangement, optimal transport, swarm simulation">
     <meta name="author" content="Spu7Nix">
     <meta name="robots" content="index, follow">
 
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://obamify.com/">
-    <meta property="og:title" content="obamify">
-    <meta property="og:description" content="revolutionary new technology that turns any image into obama">
-    <meta property="og:image" content="https://obamify.com/assets/android-chrome-512x512.png">
+    <meta property="og:url" content="https://a2b.pages.dev/">
+    <meta property="og:title" content="A → B">
+    <meta property="og:description" content="把任意图片 A 变成任意图片 B：像素置换 + 群体动力学">
+    <meta property="og:image" content="/assets/android-chrome-512x512.png">
     <meta property="og:image:width" content="512">
     <meta property="og:image:height" content="512">
-    <meta property="og:site_name" content="obamify">
+    <meta property="og:site_name" content="A → B">
 
     <meta property="twitter:card" content="summary_large_image">
-    <meta property="twitter:url" content="https://obamify.com/">
-    <meta property="twitter:title" content="obamify">
-    <meta property="twitter:description" content="revolutionary new technology that turns any image into obama">
-    <meta property="twitter:image" content="https://obamify.com/assets/android-chrome-512x512.png">
+    <meta property="twitter:url" content="https://a2b.pages.dev/">
+    <meta property="twitter:title" content="A → B">
+    <meta property="twitter:description" content="把任意图片 A 变成任意图片 B：像素置换 + 群体动力学">
+    <meta property="twitter:image" content="/assets/android-chrome-512x512.png">
 
-    <meta name="application-name" content="obamify">
+    <meta name="application-name" content="A → B">
     <meta name="format-detection" content="telephone=no">
 
     <!-- config for our rust wasm binary. go to https://trunkrs.dev/assets/#rust for more customization -->
@@ -280,8 +280,9 @@
     <!-- the loading spinner will be removed in main.rs -->
     <div class="centered" id="loading_text">
         <noscript>You need javascript to use this website</noscript>
+        <p style="font-size:15px;letter-spacing:.14em;text-transform:uppercase;opacity:.55;margin-bottom:6px">A → B</p>
         <p style="font-size:16px">
-            Loading…
+            正在编译 WebAssembly，首次加载约 9MB…
         </p>
         <div class="lds-dual-ring"></div>
     </div>
@@ -289,40 +290,22 @@
     <!-- Bottom-left corner icons -->
     <div class="bottom-left-icons">
         <a href="https://github.com/Spu7Nix/obamify" class="icon-link" target="_blank" rel="noopener noreferrer">
-            <img src="assets/github-mark-white.svg" alt="source code" />
-            <span class="icon-text">source code</span>
+            <img src="assets/github-mark-white.svg" alt="original repo" />
+            <span class="icon-text">original</span>
         </a>
-        <a href="https://spu7nix.net" class="icon-link" target="_blank" rel="noopener noreferrer">
-            <img src="assets/pfp_transparent.png" alt="Spu7Nix" />
-            <span class="icon-text">my website</span>
+        <a href="https://github.com/Geekline-tech/obamify" class="icon-link" target="_blank" rel="noopener noreferrer">
+            <img src="assets/github-mark-white.svg" alt="fork" />
+            <span class="icon-text">fork</span>
         </a>
 
-        <div class="shop-popup" id="shop-popup">
-            <p> I reopened the merch store for a limited time because many people asked :) will close it again soon! <a
-                    href="https://shop.obamify.com">shop.obamify.com</a></p>
-
-            <span class="close-popup" onclick="close_popup()"> <u>[x]</u> </span>
-        </div>
+        
     </div>
 
     
     <!--Register Service Worker. this will cache the wasm / js scripts for offline use (for PWA functionality). -->
     <!-- Force refresh (Ctrl + F5) to load the latest files instead of cached files  -->
     <script>
-        function close_popup() {
-            document.getElementById('shop-popup').outerHTML =
-            `<a href="https://shop.obamify.com" class="icon-link" target="_blank" rel="noopener noreferrer">
-            <img src="assets/shirt.webp" alt="obamify merch" />
-            <span class="icon-text">merch</span>
-            </a>`;
-
-            localStorage.setItem("closed_popup_timestamp", Date.now())
-        }
-
-        if (localStorage.getItem("closed_popup_timestamp") && (Date.now() - localStorage.getItem("closed_popup_timestamp")) < 1000 * 60 * 60 * 24) {
-            close_popup()
-        }
-        // We disable caching during development so that we always view the latest version.
+                // We disable caching during development so that we always view the latest version.
         if ('serviceWorker' in navigator && window.location.hash !== "#dev") {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('sw.js');
@@ -404,8 +387,8 @@
 
                     await navigator.share({
                         files: [file],
-                        title: 'obamification',
-                        text: 'made with https://obamify.com'
+                        title: 'A -> B',
+                        text: 'made with https://github.com/Geekline-tech/obamify'
                     });
                 } catch (error) {
                     if (error.name !== 'AbortError') {

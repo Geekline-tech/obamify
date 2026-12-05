@@ -477,7 +477,7 @@ impl App for ObamifyApp {
                                         }
                                     });
 
-                                // Make button glow if user hasn't obamified once
+                                // Make button glow if user has not made one yet
                                 let button_response = if !self.gui.has_obamified_once {
                                     // Create a glowing effect by animating the button outline
                                     let time = ui.input(|i| i.time);
@@ -488,11 +488,11 @@ impl App for ObamifyApp {
                                         (200.0 + pulse * 55.0) as u8,
                                     );
 
-                                    let button = egui::Button::new("obamify new image")
+                                    let button = egui::Button::new("new A -> B")
                                         .stroke(egui::Stroke::new(1.0, glow_color));
                                     ui.add(button)
                                 } else {
-                                    ui.button("obamify new image")
+                                    ui.button("new A -> B")
                                 };
 
                                 if button_response.clicked() {
@@ -507,7 +507,7 @@ impl App for ObamifyApp {
                                         hide_icons();
                                     } else {
                                         prompt_image(
-                                            "choose image to obamify",
+                                            "choose image A",
                                             self,
                                             |name: String, mut img: SourceImg, app: &mut ObamifyApp| {
                                                 img = ensure_reasonable_size(img);
@@ -552,7 +552,7 @@ impl App for ObamifyApp {
             );
         });
         if self.gui.configuring_generation.is_some() {
-            Window::new("obamification settings")
+            Window::new("A -> B settings")
                 .max_width(screen_width.min(400.0) * 0.8)
                 //.max_height(500.0)
                 .resizable(false)
@@ -570,7 +570,7 @@ impl App for ObamifyApp {
                         |ui| {
                             ui.set_max_width(max_w);
                             // ui.add(egui::Label::new(
-                            //     egui::RichText::new("obamification settings")
+                            //     egui::RichText::new("A -> B settings")
                             //         .heading()
                             //         .strong(),
                             // ));
@@ -605,7 +605,7 @@ impl App for ObamifyApp {
                                         self.gui.configuring_generation.as_mut()
                                     {
                                         change_source = image_crop_gui(
-                                            "source",
+                                            "A",
                                             ui,
                                             source_img,
                                             &mut settings.source_crop_scale,
@@ -634,7 +634,7 @@ impl App for ObamifyApp {
                                         }
 
                                         change_target = image_crop_gui(
-                                            "target",
+                                            "B",
                                             ui,
                                             &settings.get_raw_target(),
                                             &mut settings.target_crop_scale,
@@ -646,7 +646,7 @@ impl App for ObamifyApp {
 
                             if change_source {
                                 prompt_image(
-                                    "choose image to obamify",
+                                    "choose image A",
                                     self,
                                     |_, mut img: SourceImg, app: &mut ObamifyApp| {
                                         img = ensure_reasonable_size(img);
@@ -660,7 +660,7 @@ impl App for ObamifyApp {
                                 );
                             } else if change_target {
                                 prompt_image(
-                                    "choose custom target image",
+                                    "choose image B",
                                     self,
                                     |_, mut img: SourceImg, app: &mut ObamifyApp| {
                                         img = ensure_reasonable_size(img);

@@ -1,6 +1,6 @@
 {
-    "name": "obamify",
-    "short_name": "obamify",
+    "name": "A -> B",
+    "short_name": "A->B",
     "icons": [
         {
             "src": "/assets/android-chrome-192x192.png",
@@ -13,7 +13,7 @@
             "type": "image/png"
         }
     ],
-    "lang": "en-US",
+    "lang": "zh-CN",
     "id": "/index.html",
     "start_url": "./index.html",
     "display": "standalone",
