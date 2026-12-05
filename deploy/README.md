@@ -9,7 +9,27 @@ static/_headers      Pages 的缓存/安全头（构建时拷进 dist）
 scripts/build.sh     一键构建
 ```
 
-## 1. 构建
+## 1. Cloudflare Pages 构建参数
+
+在 Pages 项目的「构建配置」里填：
+
+| 项 | 值 |
+|---|---|
+| 框架预设 | 无 |
+| 构建命令 | 下面那一行 |
+| 构建输出目录 | `dist` |
+| 根目录 | 留空 |
+
+```
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.85 && . "$HOME/.cargo/env" && rustup target add wasm32-unknown-unknown && curl -sSL https://github.com/thedodd/trunk/releases/latest/download/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xzf- && ./trunk build --release --public-url "/"
+```
+
+Linux 构建机上传 `--public-url "/"` 是对的（Windows 上才需要 `""`，见根目录 README）。
+
+首次构建要编译 400+ crate，10–20 分钟；Pages 免费版单次上限 20 分钟，有超时风险，之后有缓存会快很多。
+实在超时就把 `dist/` 提交进仓库，构建命令留空、输出目录填 `dist`。
+
+## 2. 本地构建
 
 ```bash
 npm install
@@ -27,13 +47,13 @@ Windows 上如果没有 MSVC 链接器，见根目录 `README.md` 的「Windows 
 
 产物：`../dist/`（`index.html` / `obamify.js` / `obamify_bg.wasm` ≈ 9.4MB / `worker.js`）
 
-## 2. 本地预览
+## 3. 本地预览
 
 ```bash
 npx wrangler dev          # http://localhost:8787
 ```
 
-## 3A. 部署到 Workers（推荐，站点 + API 一次搞定）
+## 4A. 部署到 Workers（推荐，站点 + API 一次搞定）
 
 ```bash
 npx wrangler login
@@ -45,7 +65,7 @@ npm run deploy
 
 绑自定义域名：Dashboard → Workers & Pages → `a2b` → Settings → Domains & Routes。
 
-## 3B. 部署到 Pages（纯静态）
+## 4B. 部署到 Pages（纯静态）
 
 ```bash
 npm run deploy:pages
@@ -53,7 +73,7 @@ npm run deploy:pages
 
 Pages 会读取 `dist/_headers`。Pages 方式没有 `/api/*`。
 
-## 4. 可选：开启分享 API（KV）
+## 5. 可选：开启分享 API（KV）
 
 ```bash
 npx wrangler kv namespace create SHARES
@@ -70,7 +90,7 @@ npx wrangler kv namespace create SHARES
 
 未配置 KV 时这些接口返回 503，站点本身不受影响。
 
-## 5. 缓存策略
+## 6. 缓存策略
 
 | 资源 | Cache-Control |
 |---|---|
@@ -81,7 +101,7 @@ npx wrangler kv namespace create SHARES
 文件名不带内容 hash（`filehash = false`，原因见根目录 README），所以不设 `immutable`；
 更新后 10 分钟内生效，期间用 stale-while-revalidate 保证不阻塞。
 
-## 6. 说明
+## 7. 说明
 
 - 首次加载要下 ~9.4MB wasm，Cloudflare 边缘会 brotli 压缩（实际传输约 2.5–3MB）。
 - 运行需要 WebGL2。

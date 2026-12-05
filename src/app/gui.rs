@@ -1,4 +1,3 @@
-#[cfg(not(target_arch = "wasm32"))]
 use super::DRAWING_ALPHA;
 
 use super::GuiMode;
@@ -38,9 +37,7 @@ struct GuiImageCache {
 }
 
 pub(crate) struct GuiState {
-    #[cfg(not(target_arch = "wasm32"))]
     pub last_mouse_pos: Option<(f32, f32)>,
-    #[cfg(not(target_arch = "wasm32"))]
     pub drawing_color: [f32; 4],
     mode: GuiMode,
     pub animate: bool,
@@ -73,9 +70,7 @@ impl GuiState {
             show_progress_modal: None,
             last_progress: 0.0,
             process_cancelled: Arc::new(AtomicBool::new(false)),
-            #[cfg(not(target_arch = "wasm32"))]
             last_mouse_pos: None,
-            #[cfg(not(target_arch = "wasm32"))]
             drawing_color: [0.0, 0.0, 0.0, DRAWING_ALPHA],
             //currently_processing: None,
             //current_settings: GenerationSettings::default(),
@@ -205,6 +200,11 @@ impl App for ObamifyApp {
         } else {
             self.run_gpu(rs);
 
+            #[cfg(target_arch = "wasm32")]
+            if matches!(self.gui.mode, GuiMode::Draw) {
+                self.step_drawing();
+            }
+
             if self.gui.animate {
                 if self.gif_recorder.is_recording() {
                     if self.gif_recorder.no_inflight() {
@@ -279,7 +279,6 @@ impl App for ObamifyApp {
                 },
                 |ui| {
                     match self.gui.mode {
-                        #[cfg(not(target_arch = "wasm32"))]
                         GuiMode::Draw => {
                             if ui.button("reset").clicked() {
                                 self.init_canvas(device, &rs.queue);
@@ -530,21 +529,8 @@ impl App for ObamifyApp {
                                 .on_hover_text("drawing mode")
                                 .clicked()
                             {
-                                #[cfg(not(target_arch = "wasm32"))]
-                                {
-                                    self.gui.mode = GuiMode::Draw;
-                                    self.init_canvas(device, &rs.queue);
-                                }
-
-                                #[cfg(target_arch = "wasm32")]
-                                {
-                                    web_sys::window()
-                                        .unwrap()
-                                        .alert_with_message(
-                                            "drawing mode not available on the web version :(",
-                                        )
-                                        .ok();
-                                }
+                                self.gui.mode = GuiMode::Draw;
+                                self.init_canvas(device, &rs.queue);
                             }
                         }
                     }
@@ -982,7 +968,6 @@ impl App for ObamifyApp {
                             let desired = full.x.min(full.y) * egui::vec2(1.0, aspect);
                             ui.add(egui::Image::new((id, desired)).maintain_aspect_ratio(true));
 
-                            #[cfg(not(target_arch = "wasm32"))]
                             if matches!(self.gui.mode, GuiMode::Draw) {
                                 self.handle_drawing(ctx, device, &rs.queue, ui, aspect);
                             }
@@ -992,7 +977,6 @@ impl App for ObamifyApp {
                     },
                 );
             });
-        #[cfg(not(target_arch = "wasm32"))]
         if matches!(self.gui.mode, GuiMode::Draw) {
             let number_keys = [
                 egui::Key::Num1,

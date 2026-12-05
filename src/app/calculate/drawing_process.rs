@@ -262,3 +262,152 @@ pub fn drawing_process_genetic(
         //max_dist = (max_dist as f32 * 0.99).max(4.0) as u32;
     }
 }
+
+#[inline]
+fn xorshift(state: u64) -> u64 {
+    let mut x = state;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    x
+}
+
+pub struct DrawingSolver {
+    sidelen: usize,
+    proximity: i64,
+    target: Vec<(u8, u8, u8)>,
+    weights: Vec<i64>,
+    colors: Arc<std::sync::RwLock<Vec<SeedColor>>>,
+    pixel_data: Arc<std::sync::RwLock<Vec<PixelData>>>,
+    pixels: Vec<DrawingPixel>,
+    rng: u64,
+    frame_count: u32,
+}
+
+impl DrawingSolver {
+    pub fn new(
+        source: UnprocessedPreset,
+        settings: GenerationSettings,
+        colors: Arc<std::sync::RwLock<Vec<SeedColor>>>,
+        pixel_data: Arc<std::sync::RwLock<Vec<PixelData>>>,
+        frame_count: u32,
+    ) -> Option<Self> {
+        let source_img =
+            image::ImageBuffer::from_raw(source.width, source.height, source.source_img)?;
+        let (source_pixels, target_pixels, weights) =
+            calculate::util::get_images(source_img, &settings).ok()?;
+        let read_colors = colors.read().ok()?.clone();
+        let mut pixels = Vec::with_capacity(source_pixels.len());
+        for i in 0..source_pixels.len() {
+            let x = (i % settings.sidelen as usize) as u16;
+            let y = (i / settings.sidelen as usize) as u16;
+            let mut p = DrawingPixel::new(x, y, 0);
+            let h = p.calc_drawing_heuristic(
+                (x, y),
+                target_pixels[i],
+                weights[i],
+                &read_colors,
+                settings.proximity_importance,
+            ) + STROKE_REWARD;
+            p.update_heuristic(h);
+            pixels.push(p);
+        }
+        Some(Self {
+            sidelen: settings.sidelen as usize,
+            proximity: settings.proximity_importance,
+            target: target_pixels,
+            weights,
+            colors,
+            pixel_data,
+            pixels,
+            rng: 0x9e3779b97f4a7c15,
+            frame_count,
+        })
+    }
+
+    pub fn set_frame_count(&mut self, frame_count: u32) {
+        self.frame_count = frame_count;
+    }
+
+    pub fn step(&mut self, swaps: usize) -> Option<Vec<usize>> {
+        let colors_arc = Arc::clone(&self.colors);
+        let pd_arc = Arc::clone(&self.pixel_data);
+        let colors = colors_arc.read().ok()?;
+        let pixel_data = pd_arc.read().ok()?;
+        let n = self.pixels.len();
+        if colors.len() != n || pixel_data.len() != n {
+            return None;
+        }
+
+        let sidelen = self.sidelen;
+        let prox = self.proximity;
+        let fc = self.frame_count;
+        let mut rng = self.rng;
+        let mut swaps_made = 0usize;
+
+        for _ in 0..swaps {
+            rng = xorshift(rng);
+            let apos = (rng % n as u64) as usize;
+            let ax = (apos % sidelen) as i32;
+            let ay = (apos / sidelen) as i32;
+
+            let dist_a = max_dist(fc.saturating_sub(pixel_data[apos].last_edited)) as i32;
+            rng = xorshift(rng);
+            let bx = ax + (rng % (dist_a as u64 * 2 + 1)) as i32 - dist_a;
+            rng = xorshift(rng);
+            let by = ay + (rng % (dist_a as u64 * 2 + 1)) as i32 - dist_a;
+
+            let bx = bx.clamp(0, sidelen as i32 - 1) as usize;
+            let by = by.clamp(0, sidelen as i32 - 1) as usize;
+            let bpos = by * sidelen + bx;
+
+            let dist_b = max_dist(fc.saturating_sub(pixel_data[bpos].last_edited)) as i32;
+            if (bx as i32 - ax).abs() > dist_b || (by as i32 - ay).abs() > dist_b {
+                continue;
+            }
+            if apos == bpos {
+                continue;
+            }
+
+            let a_on_b_h = self.pixels[apos].calc_drawing_heuristic(
+                (bx as u16, by as u16),
+                self.target[bpos],
+                self.weights[bpos],
+                &colors,
+                prox,
+            ) + stroke_reward(bpos, apos, &pixel_data, &self.pixels, fc);
+
+            let b_on_a_h = self.pixels[bpos].calc_drawing_heuristic(
+                (ax as u16, ay as u16),
+                self.target[apos],
+                self.weights[apos],
+                &colors,
+                prox,
+            ) + stroke_reward(apos, bpos, &pixel_data, &self.pixels, fc);
+
+            let improvement_a = self.pixels[apos].h - b_on_a_h;
+            let improvement_b = self.pixels[bpos].h - a_on_b_h;
+            if improvement_a + improvement_b > 0 {
+                self.pixels.swap(apos, bpos);
+                self.pixels[apos].update_heuristic(b_on_a_h);
+                self.pixels[bpos].update_heuristic(a_on_b_h);
+                swaps_made += 1;
+            }
+        }
+
+        self.rng = rng;
+        if swaps_made == 0 {
+            return None;
+        }
+        Some(
+            self.pixels
+                .iter()
+                .map(|p| p.src_y as usize * sidelen + p.src_x as usize)
+                .collect(),
+        )
+    }
+}
+
+fn max_dist(age: u32) -> u32 {
+    (((DRAWING_CANVAS_SIZE / 4) as f32) * (0.99f32).powi(age as i32 / 30)).round() as u32
+}

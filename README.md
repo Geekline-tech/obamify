@@ -1,78 +1,94 @@
+<div align="center">
+
 # A → B
 
-把任意图片 **A** 变成任意图片 **B**。
+**把任意图片 A 变成任意图片 B**
 
-- 原版：[Spu7Nix/obamify](https://github.com/Spu7Nix/obamify)
-- 本 fork：[Geekline-tech/obamify](https://github.com/Geekline-tech/obamify)
+不生成、不贴图、不做风格迁移 —— 只把你的像素重新排布
 
-算法完全来自原版，**未做任何修改**。本 fork 只把「万物变奥巴马」改成通用的 A → B，
-并补上 Cloudflare Workers / Pages 的部署方案。
+[在线体验](https://obamify.cc.cd) · [原版](https://github.com/Spu7Nix/obamify) · [本 Fork](https://github.com/Geekline-tech/obamify)
 
-![example](example.gif)
+</div>
+
+![界面](docs/screenshot.png)
+
+## 这是什么
+
+输入两张图：**A** 是素材，**B** 是目标。算法把 A 切成 `128 × 128` 个像素，重新排列它们的位置，
+让重排后的画面在颜色上看起来像 B —— 但每一个像素都还是 A 的像素，一块新的都没加。
+
+所以放大看是 A 的纹理，缩小看是 B 的轮廓。移动过程中像素会像流体一样散开、翻涌、再聚合。
 
 ## 怎么用
 
-页面顶部是控制条：播放/倒放变换、保存 GIF、切换预设，以及 `new A -> B` 新建一次变换。
+1. 打开页面，点顶部 `new A -> B`
+2. 左边选 A，右边选 B（都可以 `change A image` / `change B image` 换成任意图片）
+3. 点 `start!` 等它算完，再点 `play transformation` 看变换
 
-在 `A -> B settings` 窗口里：
+两张都是人脸时，把眼睛对齐效果最好 —— 中间的叠加预览就是给你对位用的。
 
-- **左边是 A**（源图），右边是 **B**（目标图），中间是叠加预览和箭头。
-- 两张图都可以 `change A image` / `change B image` 换成任意图片。
-- 各自都有 zoom / x-off. / y-off. 裁剪控制。两张都是人脸时，把眼睛对齐效果最好。
-- `advanced settings` 里有：
+画笔按钮（✏）是另一个玩法：在空白画布上随手涂，涂过的笔迹会被重排成 B，而且同一笔会保持粘连。
 
-| 设置 | 说明 |
+## 参数
+
+| 参数 | 作用 |
 |---|---|
-| resolution | 切成多少个格子。越高保留越多高频细节，也越慢 |
-| proximity importance | 算法为了让画面像 B 而愿意把像素挪多远。调大 = 变换越不明显 |
-| algorithm | `optimal` 是数学最优解但极慢；`genetic` 是默认的交换下降 |
+| resolution | 切成多少个格子。越高保留越多细节，也越慢 |
+| proximity importance | 像素为了像 B 愿意挪多远。调大 → 变换更含蓄；调小 → 更彻底 |
+| algorithm | `genetic`（默认，快）；`optimal` 是数学最优解，但高分辨率下极慢 |
 
-## 它到底做了什么
+## 原理
 
-不是生成、不是贴图、不是风格迁移。它**只做一件事：把 A 的像素重新排布**。
+**1. 求一个置换**
 
-1. A 和 B 都缩到 `S × S`（默认 128×128），一个像素 = 一个粒子。
-2. 求一个置换 `π`，最小化
+```
+cost = Σ  ‖color(aᵢ) − color(b_π(i))‖² · w_π(i)   ← 颜色要像 B
+        + ( ‖pos(aᵢ) − pos(π(i))‖² · proximity )²  ← 但不能跑太远
+```
 
-   ```
-   cost = Σ  ‖color(a_i) − color(b_π(i))‖² · w_π(i)
-              + ( ‖pos(a_i) − pos(π(i))‖² · proximity )²
-   ```
+前半项让重排后像 B，后半项惩罚位移。两项拉扯的结果就是「就地打乱」，
+这也是它动起来丝滑的原因 —— 没有大跨度飞行，只有局部翻搅。
 
-   前半项让重排后的画面在颜色上像 B，后半项惩罚粒子跑太远——
-   所以像素只会「就地打乱」，这正是动起来丝滑的原因。
-   求解器：小尺寸用匈牙利算法（最优），默认用遗传 / 交换下降。
-3. 每个粒子用弹簧 + 邻域排斥 + 速度对齐（flocking）飞向目标，
-   `dst_force` 按 `(t · 0.13)³` 逐渐增大，前期混沌、后期收敛。
-4. 渲染用 Voronoi：把每个粒子 id 画进一张图 → JFA（Jump Flood）求最近粒子 → 按粒子颜色上色。
-   所以上万个点能无缝铺满画面，且随粒子移动连续变形。
+**2. 群体动力学**
 
-## 相对原版改了什么
+每个像素是一个粒子，同时受四种力：弹簧拉向目标位、邻域排斥（保持个人空间）、
+速度对齐（flocking，让邻近粒子同向流动）、边界推力。目标吸引力按 `(t · 0.13)³` 增长，
+所以前期混沌、后期收敛。
 
-| 项 | 原版 | 本 fork |
+**3. Voronoi 渲染**
+
+把每个粒子的 id 画进一张图，用 JFA（Jump Flood）求出每个像素最近的粒子，再按粒子颜色上色。
+上万个点因此能无缝铺满画面，且随粒子移动连续变形，不会出现空洞或网格。
+
+## 和原版的区别
+
+原版叫 [obamify](https://github.com/Spu7Nix/obamify)，目标是「把一切变成奥巴马」。
+**算法一行没改**，这个 fork 只做了：
+
+| | 原版 | 本 fork |
 |---|---|---|
-| 默认目标 B | 奥巴马（带人脸权重图） | 红心，权重统一 |
-| 界面文案 | `obamify new image` / `obamification settings` | `new A -> B` / `A -> B settings` / `change A image` / `change B image` |
-| 页面标题 / OG / PWA 名 | obamify | A → B |
-| 首页图标 | 源码 + 作者网站 | 原版仓库 + 本 fork |
-| 周边促销弹窗 | 有 | 移除 |
-| 部署 | GitHub Actions + Pages | 见下方 |
+| 默认目标 | 奥巴马 + 人脸权重图 | 红心 + 统一权重 |
+| 文案 | obamify new image / obamification settings | `new A -> B` / `A -> B settings` |
+| 首页 | 源码 + 作者网站 + 周边弹窗 | 原版仓库 + 本 fork |
+| 部署 | 原作者 CI | 见下方 |
+| 画笔 | 仅桌面版 | 网页版也可用 |
 
-## 构建
+## 本地运行
 
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install --locked trunk
-trunk build --release --public-url ""
+trunk build --release --public-url "/"
+cd dist && python -m http.server 8000
 ```
 
-产物在 `dist/`：`index.html`、`obamify.js`、`obamify_bg.wasm`（约 9.4MB）、`worker.js`。
+需要支持 WebGL2 的浏览器。
 
-### Windows 上构建的三个坑
+<details>
+<summary>Windows 上构建的三个坑</summary>
 
-1. **`--public-url "/"` 会被解析成绝对路径**，导致 `<base href="c:/.../">` 白屏。用 `--public-url ""`。
-2. **没有 MSVC 链接器**时（只装了 LLVM / MinGW），宿主构建脚本会链接失败。
-   改用 GNU 宿主工具链即可，wasm 产物完全一致：
+1. `--public-url "/"` 会被解析成绝对路径，导致 `<base href="c:/...">` 白屏 → 用 `--public-url ""`。
+2. 没有 MSVC 链接器时宿主构建脚本会链接失败 → 用 GNU 宿主工具链：
 
    ```bash
    rustup toolchain install 1.85-x86_64-pc-windows-gnu
@@ -82,21 +98,29 @@ trunk build --release --public-url ""
      trunk build --release --public-url ""
    mv rust-toolchain.off rust-toolchain
    ```
-
-3. **`filehash` 已设为 `false`**（见 `Trunk.toml`）。trunk 0.22 给 `.js` 和 `_bg.wasm` 算的 hash 不一致，
+3. `Trunk.toml` 里 `filehash = false`。trunk 0.22 给 `.js` 和 `_bg.wasm` 算的 hash 不一致，
    而 `worker.js` 靠 `scriptName.replace(".js","_bg.wasm")` 推 wasm 名字，带 hash 会 404。
+
+</details>
 
 ## 部署到 Cloudflare
 
-纯静态产物，Worker 负责托管并额外提供 `/api/*`：
+`deploy/` 里是 Workers + Pages 的配置。Pages 的构建参数：
+
+| 项 | 值 |
+|---|---|
+| 框架预设 | 无 |
+| 构建命令 | 见 `deploy/README.md` |
+| 构建输出目录 | `dist` |
+
+也可以本地直传：
 
 ```bash
-cd deploy && npm install && npm run deploy   # Workers + 静态资源
-npm run deploy:pages                         # 或走 Pages
+cd deploy && npm install && npm run deploy:pages
 ```
 
-详见 `deploy/README.md`。
+## 致谢
 
-## 许可
+算法与原始实现：[@Spu7Nix](https://github.com/Spu7Nix) · [obamify](https://github.com/Spu7Nix/obamify)
 
-沿用原版 [LICENSE](LICENSE)。算法与原始实现版权归 [Spu7Nix](https://github.com/Spu7Nix) 所有。
+沿用原版 [LICENSE](LICENSE)。

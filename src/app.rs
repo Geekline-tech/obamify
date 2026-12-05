@@ -20,7 +20,6 @@ use std::sync::atomic::AtomicU32;
 use bytemuck::{Pod, Zeroable};
 use eframe::CreationContext;
 use egui_wgpu::{self, wgpu};
-#[cfg(not(target_arch = "wasm32"))]
 use uuid::Uuid;
 use wgpu::util::DeviceExt;
 
@@ -63,7 +62,6 @@ const DEFAULT_RESOLUTION: u32 = 1024;
 
 pub enum GuiMode {
     Transform,
-    #[cfg(not(target_arch = "wasm32"))]
     Draw,
 }
 
@@ -101,8 +99,7 @@ pub struct ObamifyApp {
     seeds: Vec<SeedPos>,
     colors: Arc<RwLock<Vec<SeedColor>>>,
 
-    #[cfg(not(target_arch = "wasm32"))]
-    pixeldata: Arc<RwLock<Vec<calculate::drawing_process::PixelData>>>,
+    pixeldata: Arc<RwLock<Vec<calculate::drawing_process::PixelData>>>, 
 
     // EGUI texture id for presenting the shaded RGBA texture
     egui_tex_id: Option<egui::TextureId>,
@@ -152,7 +149,6 @@ pub struct ObamifyApp {
     jfa_bg_b_to_a: wgpu::BindGroup,
     shade_bg: wgpu::BindGroup,
     preview_image: Option<image::ImageBuffer<image::Rgb<u8>, Vec<u8>>>,
-    #[cfg(not(target_arch = "wasm32"))]
     stroke_count: u32,
 
     frame_count: u32,
@@ -160,6 +156,7 @@ pub struct ObamifyApp {
     gui: gui::GuiState,
     #[cfg(not(target_arch = "wasm32"))]
     current_drawing_id: Arc<AtomicU32>,
+    draw_solver: Option<calculate::drawing_process::DrawingSolver>,
     current_filter_mode: wgpu::FilterMode,
 
     reverse: bool,
@@ -217,11 +214,8 @@ impl ObamifyApp {
         self.color_lookup_tex_view = color_lookup_tex_view;
 
         *self.colors.write().unwrap() = colors;
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            *self.pixeldata.write().unwrap() =
-                calculate::drawing_process::PixelData::init_canvas(self.frame_count);
-        }
+        *self.pixeldata.write().unwrap() =
+            calculate::drawing_process::PixelData::init_canvas(self.frame_count);
 
         self.rebuild_bind_groups(device);
     }
@@ -239,7 +233,6 @@ impl ObamifyApp {
         self.gui.current_preset = change_index;
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn canvas_sim(
         &mut self,
         device: &wgpu::Device,
@@ -754,7 +747,6 @@ impl ObamifyApp {
 
             seeds,
             colors: Arc::new(RwLock::new(colors)),
-            #[cfg(not(target_arch = "wasm32"))]
             pixeldata: Arc::new(RwLock::new(
                 calculate::drawing_process::PixelData::init_canvas(0),
             )),
@@ -796,12 +788,12 @@ impl ObamifyApp {
             progress_rx,
             gif_recorder: gif_recorder::GifRecorder::new(),
             preview_image: None,
-            #[cfg(not(target_arch = "wasm32"))]
             stroke_count: 0,
             gui: gui::GuiState::default(presets, random_preset, has_obamified_once),
             frame_count: 0,
             #[cfg(not(target_arch = "wasm32"))]
             current_drawing_id: Arc::new(AtomicU32::new(0)),
+            draw_solver: None,
             #[cfg(target_arch = "wasm32")]
             worker: None,
             #[cfg(target_arch = "wasm32")]
@@ -1561,8 +1553,7 @@ impl ObamifyApp {
         );
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn draw(
+        fn draw(
         &mut self,
         last_mouse_pos: Option<(f32, f32)>,
         mousepos: (f32, f32),
@@ -1662,8 +1653,7 @@ impl ObamifyApp {
         });
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn handle_drawing(
+        fn handle_drawing(
         &mut self,
         ctx: &egui::Context,
         device: &wgpu::Device,
@@ -1702,11 +1692,10 @@ impl ObamifyApp {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn init_canvas(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        fn init_canvas(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
         let blank = image::load_from_memory(include_bytes!("./app/calculate/blank.png"))
             .unwrap()
-            .to_rgba8();
+            .to_rgb8();
 
         let settings = GenerationSettings::default(Uuid::new_v4(), "canvas".to_string());
         let source = UnprocessedPreset {
@@ -1718,6 +1707,16 @@ impl ObamifyApp {
         self.canvas_sim(device, queue, &source);
         self.gui.animate = true;
 
+        self.draw_solver = calculate::drawing_process::DrawingSolver::new(
+            source.clone(),
+            settings.clone(),
+            Arc::clone(&self.colors),
+            Arc::clone(&self.pixeldata),
+            self.frame_count,
+        );
+
+        #[cfg(not(target_arch = "wasm32"))]
+        {
         self.current_drawing_id
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 
@@ -1748,12 +1747,22 @@ impl ObamifyApp {
                 }
             }
         });
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn step_drawing(&mut self) {
+        const SWAPS_PER_FRAME: usize = 90_000;
+        if let Some(solver) = self.draw_solver.as_mut() {
+            solver.set_frame_count(self.frame_count);
+            if let Some(assignments) = solver.step(SWAPS_PER_FRAME) {
+                self.inbox.push(ProgressMsg::UpdateAssignments(assignments));
+            }
+        }
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 const DRAWING_ALPHA: f32 = 0.5;
-#[cfg(not(target_arch = "wasm32"))]
 fn point_to_line_dist(px: f32, py: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> f32 {
     let dx = x1 - x0;
     let dy = y1 - y0;
